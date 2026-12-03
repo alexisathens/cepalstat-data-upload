@@ -6,9 +6,9 @@ This guide walks through adding a brand-new environmental indicator to CEPALSTAT
 
 | Step | Where |
 |------------------------------------|------------------------------------|
-| 1\. Create the indicator | CEPALSTAT Admin |
-| 2\. Define the dimensional structure | CEPALSTAT Admin |
-| 3\. Add the indicator to the metadata table | `Data/indicator_metadata.xlsx` |
+| 1\. Add the indicator to the metadata table | `Data/indicator_metadata.xlsx` |
+| 2\. Create the indicator | CEPALSTAT Admin |
+| 3\. Define the dimensional structure | CEPALSTAT Admin |
 | 4\. Write the processing code | R |
 | 5\. Check the data | QC dashboard |
 | 6\. Upload the data | Wasabi |
@@ -19,15 +19,25 @@ This guide walks through adding a brand-new environmental indicator to CEPALSTAT
 
 ------------------------------------------------------------------------
 
-## 1. Create the indicator in the CEPALSTAT Admin area
+## 1. Add the indicator to the metadata table
+
+Add a row for the new indicator to `Data/indicator_metadata.xlsx`.
+
+- **Required for the R code to run:** `id`, `indicator`, and `source`. If the indicator is missing from this table, `process_indicator()` stops with an error asking you to add it.
+  - The `id` can be added after it's created in step 2.
+- **Recommended:** complete the entire row entry, including dimension, source, etc. This info will be easy to reference as you build the rest of the indicator.
+
+Save and close the file, then restart R (or re-source `Scripts/utils.R`) so the updated table is loaded.
+
+## 2. Create the indicator in the CEPALSTAT Admin area
 
 1.  Select the **Área temática**.
 2.  Enter the **Descripción en español** and the **Descripción en inglés**.
-3.  Save. This generates the new indicator. **Write down the new indicator number**; it is used in every step that follows.
+3.  Save. This generates the new indicator. **Mark the new indicator number** in the spreadsheet.
 
 These are the only required fields at this stage. The rest of the technical sheet is completed in [Step 9](#9-complete-the-technical-sheet).
 
-## 2. Define the dimensional structure in the CEPALSTAT Admin area
+## 3. Define the dimensional structure in the CEPALSTAT Admin area
 
 1.  Open the indicator's **Estructura dimensional**.
 2.  Assign the dimensions. The typical setup is:
@@ -35,15 +45,6 @@ These are the only required fields at this stage. The rest of the technical shee
     - **Eje vertical:** `País_ESTANDAR`
     - **Encabezado:** any additional dimension (e.g., sector, type)
 3.  Under **Seleccione desagregaciones**, select all values of all dimensions, then click **OK**.
-
-## 3. Add the indicator to the metadata table
-
-Add a row for the new indicator to `Data/indicator_metadata.xlsx`.
-
-- **Required for the R code to run:** `id`, `indicator`, and `source`. If the indicator is missing from this table, `process_indicator()` stops with an error asking you to add it.
-- **Recommended:** complete the remaining columns now, while the details are at hand.
-
-Save and close the file, then restart R (or re-source `Scripts/utils.R`) so the updated table is loaded.
 
 ## 4. Write the processing code
 
