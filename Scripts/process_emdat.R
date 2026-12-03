@@ -86,6 +86,10 @@ transform_4046 <- function(data) {
     add_type_rollups
 }
 
+footnotes_4046 <- list(
+  "62143" = function(df) rep(TRUE, nrow(df)) # Los costos económicos deben considerarse valores referenciales, dado que no todos los desastres registrados en EM-DAT cuentan con información sobre sus pérdidas económicas. Esta limitación afecta tanto los valores totales como la comparabilidad entre tipos de desastres. [applies to everyone]
+)
+
 spec_4046 <- indicator_spec(
   indicator_id = 4046,
   data = emdat,
@@ -93,7 +97,8 @@ spec_4046 <- indicator_spec(
   dim_config = dim_config_4046,
   filter_data = filter_4046,
   transform_data = transform_4046,
-  calculate_regional = calculate_regional_sum
+  calculate_regional = calculate_regional_sum,
+  footnotes = footnotes_4046
 )
 
 
