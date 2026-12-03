@@ -31,6 +31,55 @@ Navigate to the [OLADE website](SIE) and create an account and **log in to acces
 
 Download excel and save as "energy_production_raw.xlsx".
 
+## Energy imports
+
+**Data source:** [OLADE supply and demand series](https://sielac.olacde.org/WebForms/Reportes/ReporteOD.aspx?subsectorId=0&or=720&ss=2&v=1)
+
+**Report:**
+
+-   Rows: Information unit
+
+-   Columns: Energy source
+
+-   Units: J
+
+**Filters:**
+
+-   Information unit: -
+
+-   Time: -
+
+-   Activity: Import
+
+-   Energy sources: -
+
+Download excel and save as "energy_import_raw.xlsx".
+
+## Energy exports
+
+**Data source:** [OLADE supply and demand series](https://sielac.olacde.org/WebForms/Reportes/ReporteOD.aspx?subsectorId=0&or=720&ss=2&v=1)
+
+**Report:**
+
+-   Rows: Information unit
+
+-   Columns: Energy source
+
+-   Units: J
+
+**Filters:**
+
+-   Information unit: -
+
+-   Time: -
+
+-   Activity: Export
+
+-   Energy sources: -
+
+Download excel and save as "energy_export_raw.xlsx".
+
+
 ## Total energy supply
 
 **Data source:** [OLADE supply and demand series](https://sielac.olacde.org/WebForms/Reportes/ReporteOD.aspx?subsectorId=0&or=720&ss=2&v=1)
@@ -152,3 +201,60 @@ Download excel and save as "electricity_losses_raw.xlsx".
 -   Variable: Installed capacity
 
 Download excel and save as "electricity_infra_raw.xlsx".
+
+## Electricity generation
+
+**Data source:** [OLADE electricity generation by source series](https://sielac.olacde.org/WebForms/Reportes/ReporteDato7.aspx?oc=51&or=30102&ss=2&v=1)
+
+**Report:**
+
+-   Rows: Classifier
+
+-   Columns: Information unit
+
+-   Units: Unit origin (Gwh)
+
+**Filters:**
+
+-   Information unit: -
+
+-   Time: -
+
+-   Energy sources: Electricity
+
+-   Classifier: Nuclear; Non-renewable thermal (combustion); Renewable thermal (combustion); Renewable sources (no combustion)
+
+-   Variable: Amount
+
+Download excel and save as "electricity_generation_raw.xlsx".
+
+## Proven reserves
+
+**Data source:** [OLADE Resources, reserves, potential series](https://sielac.olacde.org/WebForms/Reportes/ReporteDato3.aspx?oc=58&or=670&ss=2&v=1)
+
+**Download a table for each source:**
+
+From the Resources, reserves, potential menu, navigate to the following and complete the same steps for the report:
+
+- Coal > Reserves
+- Hydrocarbon > Reserves
+
+**Report:**
+
+-   Rows: Information unit
+
+-   Columns: Energy source
+
+-   Units: Unit origin
+
+**Filters:**
+
+-   Information unit: -
+
+-   Time: -
+
+-   Energy sources: -
+
+-   Variable: -
+
+Download excel and save as "reserves_coal_raw.xlsx" and "reserves_hydrocarbon_raw.xlsx".
