@@ -15,7 +15,8 @@ check_raw_file(paste0(input_path, "/Mappings/energy_dimensions_crosswalk.xlsx"),
                how = "This mapping file is not stored in git. Ask the project maintainer for a copy of the Data/Raw/olade/Mappings folder.")
 check_raw_file(
   paste0(input_path, "/", c("energy_production_clean.csv", "energy_supply_clean.csv", "energy_consumption_clean.csv",
-                            "energy_consumption_sector_clean.csv", "electricity_losses_clean.csv", "electricity_infra_clean.csv")),
+                            "energy_consumption_sector_clean.csv", "electricity_losses_clean.csv", "electricity_infra_clean.csv",
+                            "reserves_clean.csv")),
   source = "OLADE",
   how = "Download the raw OLADE files following Scripts/instructions_olade.qmd, then run Scripts/format_olade.R to create these cleaned files."
 )
@@ -33,6 +34,7 @@ data_cons <- read_csv(paste0(input_path, "/energy_consumption_clean.csv"))
 data_cons_sec <- read_csv(paste0(input_path, "/energy_consumption_sector_clean.csv"))
 data_losses <- read_csv(paste0(input_path, "/electricity_losses_clean.csv"))
 data_infra <- read_csv(paste0(input_path, "/electricity_infra_clean.csv"))
+data_reserves <- read_csv(paste0(input_path, "/reserves_clean.csv"))
 
 # ---- shared functions ----
 
@@ -653,4 +655,76 @@ spec_4235 <- indicator_spec(
   filter_data = filter_4235,
   transform_data = transform_4235,
   calculate_regional = maintain_regional # keep source LAC data from OLADE
+)
+
+# ---- indicator 5860 — proven reserves, by energy product ----
+
+dim_config_5860 <- tibble(
+  data_col = c("Country", "Years", "Type"),
+  dim_id = c("208", "29117", "44966"),
+  pub_col = c("208_name", "29117_name", "44966_name")
+)
+
+filter_5860 <- function(data) {
+  data %>%
+    # Keep proven reserves only (OLADE also reports probable and possible reserves)
+    filter(Category == "Proven") %>%
+    # EXCLUSION: natural gas liquids (NGL) are left out of Petroleum. In OLADE's reserves series, oil
+    # reserves cover crude oil only and NGL are reported as a separate source (Manual de Estadísticas
+    # Energéticas, section 4.1.1), whose series is discontinuous (1984-2019). Note: in OLADE's energy
+    # balance series (e.g. indicator 5672), "Oil" does include NGL. Mention this in the indicator metadata.
+    filter(Source %in% c("Oil", "Natural gas", "Coal")) %>%
+    # Map OLADE sources to CEPALSTAT energy products (dimension 44966)
+    mutate(Type = case_when(
+      Source == "Oil" ~ "Petroleum",
+      Source == "Natural gas" ~ "Natural gas",
+      Source == "Coal" ~ "Coal"
+    ))
+}
+
+transform_5860 <- function(data) {
+  # Stop if OLADE changes the units it reports, since the conversion below depends on them
+  expected_units <- c("Petroleum" = "10^6 bbl", "Natural gas" = "10^9 m3", "Coal" = "10^6 t")
+  unexpected_units <- data %>% filter(Unit != expected_units[Type]) %>% distinct(Type, Unit)
+  assert_that(nrow(unexpected_units) == 0,
+              msg = glue("Unexpected units in the reserves data: ",
+                         "{paste(unexpected_units$Type, unexpected_units$Unit, sep = ' in ', collapse = '; ')}. ",
+                         "Update the conversion in transform_5860()."))
+
+  # CONVERSION: OLADE's country-specific factors (Table 38 of OLADE's manual; see config.R), in barrels
+  # of oil equivalent (bep) per barrel, per 1,000 m3 and per tonne. Countries not listed use the default.
+  factors <- olade_bep_factors %>%
+    pivot_longer(cols = -Country, names_to = "Type", values_to = "bep_per_unit")
+  default_factors <- factors %>%
+    filter(Country == "default") %>%
+    select(Type, default_bep = bep_per_unit)
+
+  data %>%
+    # Sum proven reserves by country, year and product: offshore + inland for oil and gas, and all coal
+    # types for coal (OLADE uses one coal factor per country, so coal types can be summed in tonnes)
+    group_by(Country, Years, Type) %>%
+    summarize(value = sum_or_na(value), .groups = "drop") %>%
+    # Convert to terajoules. The reported units (millions of barrels, billions of m3, millions of tonnes)
+    # are each 10^6 times the unit of the factors (barrel, 1,000 m3, tonne)
+    left_join(factors, by = c("Country", "Type")) %>%
+    left_join(default_factors, by = "Type") %>%
+    mutate(
+      bep_per_unit = coalesce(bep_per_unit, default_bep),
+      value = value * 1e6 * bep_per_unit / olade_bep_per_tj
+    ) %>%
+    select(Country, Years, Type, value) %>%
+    filter(!is.na(value))
+}
+
+spec_5860 <- indicator_spec(
+  indicator_id = 5860,
+  data = data_reserves,
+  dim_config = dim_config_5860,
+  filter_data = filter_5860,
+  transform_data = transform_5860,
+  # OLADE's regional total is in physical units and countries use different conversion factors,
+  # so the LAC total is recalculated as the sum of the converted country values
+  calculate_regional = calculate_regional_sum,
+  define_source = define_source_olade_w_cepal_calcs, # conversion to terajoules is calculated by ECLAC
+  new_indicator = TRUE
 )
