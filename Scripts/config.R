@@ -16,6 +16,16 @@ yearbook_sheet <- "AE2026-HTML&PDF_ID"           # sheet with the CEPALSTAT indi
 profile_file   <- "profile_data.xlsx"            # indicators in the country profiles
 
 
+## Metadata sheet defaults ----
+# Used by finish_draft() in update_metadata_fn.R for the metadata sheet fields that aren't drafted by
+# hand. They are added to every draft in Admin format, so change them here if an indicator needs
+# different values (e.g. a series that isn't annual).
+
+metadata_data_characteristics_es <- "Periodicidad: Anual / Cobertura: Nacional"
+metadata_data_characteristics_en <- "Periodicity: Annual / Coverage: National"
+metadata_decimals <- 2   # number of decimals displayed in CEPALSTAT queries
+
+
 ## AI model ----
 # Used by update_metadata_fn.R to draft and translate indicator metadata.
 

@@ -34,6 +34,10 @@ start_draft(ids, gold = 3158)
 
 # Translates only the English fields you changed (the others keep their published Spanish) and rewrites
 # the same draft in Admin format. Use overwrite = TRUE to translate again after editing a finished draft.
+# The Admin draft also includes the fields that aren't drafted by hand, in Admin order:
+#   - unit of measurement: English from the unit column of Data/indicator_metadata.xlsx (fill it in for new
+#     indicators); Spanish from the published sheet, another indicator with the same unit, or the AI
+#   - data characteristics and number of decimals: defaults set in config.R
 finish_draft(c(5861,5862))
 
 # human intervention: copy each field into CEPALSTAT Admin, then run build_tables.R

@@ -6,14 +6,17 @@
 #   {id}_draft.md  - your draft (local only). It goes through two stages in the same file:
 #                      stage: english draft - English only, to edit by hand
 #                      stage: admin         - Spanish and English, in CEPALSTAT Admin order, each field in a
-#                                             code block with <br> tags, ready to copy into Admin
+#                                             code block with <br> tags, ready to copy into Admin. Also
+#                                             includes the fields that aren't drafted by hand: unit of
+#                                             measurement, data characteristics and number of decimals
 #
 # Workflow (see run_metadata.R):
 #   1. start_draft()   - creates the English draft: AI suggestions, AI edits following your instructions,
 #                        or a plain copy of the published English (ai_assist = FALSE)
 #      -> edit the English in Metadata/{id}_draft.md
 #   2. finish_draft()  - translates the English fields you changed (unchanged fields keep their published
-#                        Spanish) and rewrites the draft in Admin format
+#                        Spanish) and rewrites the draft in Admin format, adding the unit (see
+#                        draft_units()), data characteristics and decimals (defaults set in config.R)
 #      -> copy the fields into CEPALSTAT Admin
 #   3. build_tables.R  - updates the snapshot; a draft that now matches the published text is deleted
 #   draft_status()     - lists your drafts and their stage
@@ -46,6 +49,11 @@ PROMPTS_DIR <- here::here("Metadata", "Prompts")   # system prompts and glossary
 
 # Section headers used in English drafts and in the AI's responses, by metadata field
 english_headers <- c(definition = "DEFINITION", calculation_methodology = "METHODOLOGY", comments = "COMMENTS")
+
+# Section headers of the metadata sheet fields that aren't drafted by hand, added to drafts in Admin format
+unit_headers            <- c(es = "UNIDAD DE MEDIDA - ESPAÑOL", en = "UNIDAD DE MEDIDA - INGLÉS")
+characteristics_headers <- c(es = "CARACTERÍSTICAS DEL DATO - ESPAÑOL", en = "CARACTERÍSTICAS DEL DATO - INGLÉS")
+decimals_header         <- "NÚMERO DE DECIMALES"
 
 
 # ---- shared helpers ----
@@ -363,6 +371,60 @@ start_draft <- function(indicator_ids, gold = NULL, instructions = NULL, ai_assi
 }
 
 
+# ---- unit of measurement ----
+
+# English and Spanish unit of measurement of an indicator, for its Admin draft. The English unit comes
+# from the unit column of Data/indicator_metadata.xlsx. The Spanish unit is, in order of preference:
+#   "published"  - the indicator's own published Spanish unit, if its English unit hasn't changed
+#   "existing"   - the Spanish unit of another CEPALSTAT indicator with the same English unit
+#                  (Data/Tables/indicator_table.xlsx), so the same unit is always worded the same way
+#   "translated" - translated by the AI, following the glossary (a unit that's new to CEPALSTAT)
+# Returns a list with en, es and source (one of the above, or "missing" if there's no English unit).
+# Sample usage: draft_units(5862, read_glossary())
+draft_units <- function(indicator_id, glossary) {
+  unit_en <- if ("unit" %in% names(meta)) meta$unit[meta$id == indicator_id] else character()
+  unit_en <- str_squish(coalesce(unit_en[1], ""))
+  if (unit_en == "") {
+    message(glue("⚠️ {indicator_id} has no unit in Data/indicator_metadata.xlsx, so the unit blocks are left empty. ",
+                 "Add it, then run finish_draft({indicator_id}, overwrite = TRUE)."))
+    return(list(en = "", es = "", source = "missing"))
+  }
+
+  # 1. The indicator's own published Spanish unit, if the English unit hasn't changed
+  path <- snapshot_path(indicator_id)
+  if (file.exists(path)) {
+    published <- read_front_matter(path)
+    published_en <- str_squish(published$unit %||% "")
+    published_es <- str_squish(published$unit_es %||% "")
+    if (published_en == unit_en && published_es != "") {
+      return(list(en = unit_en, es = published_es, source = "published"))
+    }
+  }
+
+  # 2. The Spanish unit of other indicators with the same English unit (the most common one, if several)
+  existing <- read_xlsx(here("Data/Tables/indicator_table.xlsx")) %>%
+    filter(str_squish(unit) == unit_en, !is.na(unit_es)) %>%
+    count(unit_es, sort = TRUE)
+  if (nrow(existing) > 0) {
+    return(list(en = unit_en, es = str_squish(existing$unit_es[1]), source = "existing"))
+  }
+
+  # 3. Translation by the AI
+  message(glue("Translating the unit of {indicator_id} ({unit_en})..."))
+  system_prompt <- paste(read_prompt("translate_es"), format_glossary(glossary), sep = "\n\n")
+  user_prompt <- paste0(
+    "UNIT OF MEASUREMENT TO TRANSLATE:\n", unit_en,
+    "\n\nTranslate this unit of measurement of a statistical indicator into Spanish, following the glossary ",
+    "and terminology guidance above. Your response must be only the header ### UNIT followed by the Spanish ",
+    "unit on the next line, nothing else."
+  )
+  unit_es <- call_claude(system_prompt, user_prompt) %>%
+    str_remove("^### UNIT") %>%
+    str_squish()
+  list(en = unit_en, es = unit_es, source = "translated")
+}
+
+
 # ---- step 2: Spanish translation and Admin format ----
 
 # Translates the English fields that differ from the published English, keeps the published Spanish for
@@ -437,18 +499,38 @@ finish_draft <- function(indicator_ids, overwrite = FALSE) {
       }
     }
 
-    # Admin format: each field in Spanish then English, in a code block with <br> tags
+    # Fields that aren't drafted by hand: unit (see draft_units()); data characteristics and decimals
+    # (defaults set in config.R)
+    units <- draft_units(indicator_id, glossary)
+    if (units$source != "missing") {
+      message(glue("ℹ️ Spanish unit of {indicator_id}: \"{units$es}\" ({units$source})"))
+    }
+
+    # Admin format: each field in a code block with <br> tags, Spanish then English, in the order of
+    # the CEPALSTAT Admin form (definition, unit, methodology, data characteristics, comments, decimals)
     admin_block <- function(header, text) {
       if (str_detect(text, "```")) stop(glue("the {header} text contains ``` and can't be placed in a code block"))
       paste0("### ", header, "\n```html\n", to_html_breaks(text), "\n```\n")
     }
-    blocks <- metadata_fields %>%
-      pmap_chr(function(field, header_es, header_en) {
-        paste0(admin_block(header_es, spanish[[field]]), "\n", admin_block(header_en, english[[field]]))
-      })
+    admin_pair <- function(headers, es, en) {
+      paste0(admin_block(headers[["es"]], es), "\n", admin_block(headers[["en"]], en))
+    }
+    text_pair <- function(field_name) {
+      headers <- metadata_fields %>% filter(field == field_name)
+      admin_pair(c(es = headers$header_es, en = headers$header_en), spanish[[field_name]], english[[field_name]])
+    }
+    blocks <- c(
+      text_pair("definition"),
+      admin_pair(unit_headers, units$es, units$en),
+      text_pair("calculation_methodology"),
+      admin_pair(characteristics_headers, metadata_data_characteristics_es, metadata_data_characteristics_en),
+      text_pair("comments"),
+      admin_block(decimals_header, as.character(metadata_decimals))
+    )
 
     front_matter$stage      <- "admin"
     front_matter$translated <- if (length(changed) > 0) paste(english_headers[changed], collapse = ", ") else "none"
+    front_matter$unit_es_source <- units$source
     front_matter$finished   <- format(Sys.Date())
     note <- glue("> Ready for CEPALSTAT Admin: copy each block with the copy button in its corner. After publishing, ",
                  "run build_tables.R; this draft is deleted once the published text matches it.")
