@@ -989,6 +989,12 @@ calculate_regional_ratio_pct <- calculate_regional_ratio(multiplier = 100, digit
 # no need to list this in a spec's own footnotes.
 lac_footnote <- list("6970" = function(df) df$Country == "Latin America and the Caribbean")
 
+# footnote rules for the most common cases
+rows_where <- function(column, values) function(df) df[[column]] %in% values  # rows with these values
+# Sample use case: footnote_total_production <- list("62151" = rows_where("Type", "Total"))
+all_rows   <- function(df) rep(TRUE, nrow(df))                                # every row
+
+
 # Apply a named list of footnote rules (id -> predicate function taking df, returning a logical vector)
 # to a labeled indicator dataframe. Initializes footnotes_id and appends every matching rule's id.
 # Whenever calculate_regional isn't maintain_regional (i.e. it actually recalculates a LAC total from

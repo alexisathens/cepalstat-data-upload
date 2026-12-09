@@ -48,6 +48,21 @@ data_reserves <- read_csv(paste0(input_path, "/reserves_clean.csv"))
 # Shared no-op filter
 filter_none <- function(data) data
 
+# Combine data sets for autarky indicator
+data_aut <- data_prod %>% 
+  full_join(data_supply, by = c("Country", "Years", "Type"), suffix = c(".prod", ".supply"))
+
+## Write common footnotes
+footnotes_energy_subtotals <- list(
+  "5896" = rows_where("Type", "Total primaries"),   # Includes the following energy resources: petroleum, natural gas, coal, hydroenergy, geothermal, nuclear, firewood, cane bagasse, wind, solar, ethanol, biodiesel, biogas, other biomass and other primary sources.
+  "5897" = rows_where("Type", "Total secondaries")  # Includes the following energy resources: electricity, liquefied petroleum gas, gasoline/alcohol, kerosene/jet fuel, diesel oil, fuel oil, coke, charcoal, gases, other secondary and non-energy sources.
+)
+
+footnote_total_production <- list("62151" = rows_where("Type", "Total")) # Total corresponds to primary energy production only. Secondary energy production is excluded because it is produced from primary energy sources.
+footnote_total_supply <- list("62153" = rows_where("Type", "Total")) # Total corresponds to primary energy production plus imports, exports, stock changes, unused energy, bunkers and transfers of both primary and secondary energy. Secondary energy production is not included, to avoid double-counting energy produced domestically from primary sources.
+footnote_total_other <- list("62152" = rows_where("Type", "Total")) # Total corresponds to the sum of primary and secondary energy.
+# Note other applies to imports, exports, and consumption indicators.
+
 # ---- indicator 5672 — energy production ----
 
 dim_config_5672 <- tibble(
@@ -77,7 +92,8 @@ spec_5672 <- indicator_spec(
   dim_config = dim_config_5672,
   filter_data = filter_none,
   transform_data = transform_5672,
-  calculate_regional = maintain_regional # keep source LAC data from OLADE
+  calculate_regional = maintain_regional, # keep source LAC data from OLADE
+  footnotes = c(footnotes_energy_subtotals, footnote_total_production)
 )
 
 
@@ -111,6 +127,7 @@ spec_5861 <- indicator_spec(
   filter_data = filter_none,
   transform_data = transform_5861,
   calculate_regional = maintain_regional, # keep source LAC data from OLADE
+  footnotes = c(footnotes_energy_subtotals, footnote_total_other),
   define_source = define_source_olade,
   new_indicator = TRUE
 )
@@ -145,6 +162,7 @@ spec_5862 <- indicator_spec(
   filter_data = filter_none,
   transform_data = transform_5862,
   calculate_regional = maintain_regional, # keep source LAC data from OLADE
+  footnotes = c(footnotes_energy_subtotals, footnote_total_other),
   define_source = define_source_olade,
   new_indicator = TRUE
 )
@@ -173,11 +191,6 @@ transform_2487 <- function(data) {
     rename(Type = dim_label_en)
 }
 
-footnotes_2487 <- list(
-  "5896" = function(df) df$Type == "Total primaries", # Includes the following energy resources: petroleum, natural gas, coal, hydroenergy, geothermal, nuclear, firewood, cane bagasse, wind, solar, ethanol, biodiesel, biogas, other biomass and other primary sources.
-  "5897" = function(df) df$Type == "Total secondaries" # Includes the following energy resources: electricity, liquefied petroleum gas, gasoline/alcohol, kerosene/jet fuel, diesel oil, fuel oil, coke, charcoal, gases, other secondary and non-energy sources.
-)
-
 spec_2487 <- indicator_spec(
   indicator_id = 2487,
   data = data_supply,
@@ -185,7 +198,7 @@ spec_2487 <- indicator_spec(
   filter_data = filter_none,
   transform_data = transform_2487,
   calculate_regional = maintain_regional, # keep source LAC data from OLADE
-  footnotes = footnotes_2487
+  footnotes = c(footnotes_energy_subtotals, footnote_total_supply)
 )
 
 # ---- indicator 5730 — final energy consumption ----
@@ -217,7 +230,66 @@ spec_5730 <- indicator_spec(
   dim_config = dim_config_5730,
   filter_data = filter_none,
   transform_data = transform_5730,
-  calculate_regional = maintain_regional # keep source LAC data from OLADE
+  calculate_regional = maintain_regional, # keep source LAC data from OLADE
+  footnotes = c(footnotes_energy_subtotals, footnote_total_other)
+)
+
+# ---- indicator 5864 — energy autarky (production / supply) ----
+
+dim_config_5864 <- tibble(
+  data_col = c("Country", "Years", "Type"),
+  dim_id = c("208", "29117", "44966"),
+  pub_col = c("208_name", "29117_name", "44966_name")
+)
+
+# Indicator-specific cleaning decisions:
+# Autarky = primary energy production / total energy supply (OLADE's definition). OLADE's production
+# "Total" counts only primary energy, while total supply also includes trade, stock changes, bunkers
+# and transfers of secondary products, so the index shows whether domestic primary production covers
+# the country's total energy requirement. Greater than 1: net exporter; less than 1: net importer.
+# (1) "Total primaries" and "Total secondaries" are dropped: their denominators leave out trade in
+#     secondary products (e.g. imported diesel), so they don't measure the same concept as the Total.
+# (2) By product, the index is kept only for petroleum, natural gas and coal, which account for nearly
+#     all primary energy trade in the region. Most other primary sources (hydro, geothermal, wind, solar)
+#     are used where they're produced, so production equals supply and the index is always about 1.
+# (3) Secondary products are excluded: their ratio shows how far domestic refineries and power plants
+#     cover domestic use (even when they run on imported crude), not self-sufficiency.
+# Products with zero or negative supply (all output exported, transferred or unused) are not calculated.
+
+transform_5864 <- function(data) {
+  aut <- data %>% 
+    # merge CEPALSTAT energy labels
+    rename(olade_label = Type) %>% 
+    left_join(energy_product_labels %>% select(olade_label, dim_label_en),
+              by = "olade_label") %>% 
+    # keep OLADE subtotals and totals (since Total can't be calculated directly from data)
+    mutate(Type = ifelse(is.na(dim_label_en), olade_label, dim_label_en)) %>% 
+    # summarize by energy type (e.g. gasoline with and without ethanol are both "Gasoline/alcohol")
+    group_by(Country, Years, Type) %>% 
+    summarize(value.prod = sum(value.prod, na.rm = TRUE), 
+              value.supply = sum(value.supply, na.rm = TRUE), 
+              .groups = "drop")
+  
+  aut %>% 
+    filter(Type %in% c("Petroleum", "Natural gas", "Coal", "Total")) %>% 
+    filter(value.supply > 0) %>% 
+    mutate(value = value.prod / value.supply) %>%
+    select(Country, Years, Type, value)
+}
+
+footnote_5864 <- list("62154" = rows_where("Type", "Total"))
+#62154 - Total corresponds to primary energy production divided by total energy supply. It measures the overall energy self-sufficiency of a country or region, since it covers all energy sources, not only the fossil fuels shown.
+
+spec_5864 <- indicator_spec(
+  indicator_id = 5864,
+  data = data_aut,
+  dim_config = dim_config_5864,
+  filter_data = filter_none,
+  transform_data = transform_5864,
+  calculate_regional = maintain_regional, # keep source LAC data from OLADE
+  define_source = define_source_olade_w_cepal_calcs,
+  footnotes = footnote_5864,
+  new_indicator = TRUE
 )
 
 # ---- indicator 2486 — primary energy supply from renewable and non-renewable sources, by type of energy ----
