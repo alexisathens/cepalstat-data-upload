@@ -1192,6 +1192,10 @@ define_source_aquastat <- function(df, indicator_id) {
 
 ## OLADE
 
+define_source_olade <- function(df, indicator_id) {
+  df %>% mutate(source_id = 714)  # Energy Information System of OLACDE
+}
+
 define_source_olade_w_cepal_calcs <- function(df, indicator_id) {
   df %>% mutate(source_id = 885)  # Calculations made by ECLAC based on data from the Energy Information System of OLACDE
 }

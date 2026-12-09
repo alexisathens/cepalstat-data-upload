@@ -29,12 +29,16 @@ energy_econ_sectors <- read_excel(paste0(input_path, "/Mappings/energy_dimension
 # ---- read downloaded files ----
 
 data_prod <- read_csv(paste0(input_path, "/energy_production_clean.csv"))
+data_import <- read_csv(paste0(input_path, "/energy_import_clean.csv"))
+data_export <- read_csv(paste0(input_path, "/energy_export_clean.csv"))
 data_supply <- read_csv(paste0(input_path, "/energy_supply_clean.csv"))
 data_cons <- read_csv(paste0(input_path, "/energy_consumption_clean.csv"))
 data_cons_sec <- read_csv(paste0(input_path, "/energy_consumption_sector_clean.csv"))
 data_losses <- read_csv(paste0(input_path, "/electricity_losses_clean.csv"))
+data_gen <- read_csv(paste0(input_path, "/electricity_generation_clean.csv"))
 data_infra <- read_csv(paste0(input_path, "/electricity_infra_clean.csv"))
 data_reserves <- read_csv(paste0(input_path, "/reserves_clean.csv"))
+
 
 # ---- shared functions ----
 
@@ -72,6 +76,76 @@ spec_5672 <- indicator_spec(
   transform_data = transform_5672,
   calculate_regional = maintain_regional # keep source LAC data from OLADE
 )
+
+
+# ---- indicator 5861 — energy imports ----
+
+dim_config_5861 <- tibble(
+  data_col = c("Country", "Years", "Type"),
+  dim_id = c("208", "29117", "44966"),
+  pub_col = c("208_name", "29117_name", "44966_name")
+)
+
+transform_5861 <- function(data) {
+  data %>% 
+    # merge CEPALSTAT energy labels
+    rename(olade_type = Type) %>% 
+    left_join(energy_types %>% select(type, olade_type) %>% fill(type, .direction = "down"),
+              by = c("olade_type")) %>% 
+    # keep OLADE subtotals and totals (since Total can't be calculated directly from data)
+    mutate(type = ifelse(is.na(type), olade_type, type)) %>% 
+    # summarize by energy type
+    group_by(Country, Years, type) %>% 
+    summarize(value = sum(value, na.rm = TRUE), .groups = "drop") %>% 
+    mutate(value = value / 1e12) %>% # convert from joules to terajoules
+    rename(Type = type)
+}
+
+spec_5861 <- indicator_spec(
+  indicator_id = 5861,
+  data = data_import,
+  dim_config = dim_config_5861,
+  filter_data = filter_none,
+  transform_data = transform_5861,
+  calculate_regional = maintain_regional, # keep source LAC data from OLADE
+  define_source = define_source_olade,
+  new_indicator = TRUE
+)
+
+# ---- indicator 5862 — energy exports ----
+
+dim_config_5862 <- tibble(
+  data_col = c("Country", "Years", "Type"),
+  dim_id = c("208", "29117", "44966"),
+  pub_col = c("208_name", "29117_name", "44966_name")
+)
+
+transform_5862 <- function(data) {
+  data %>% 
+    # merge CEPALSTAT energy labels
+    rename(olade_type = Type) %>% 
+    left_join(energy_types %>% select(type, olade_type) %>% fill(type, .direction = "down"),
+              by = c("olade_type")) %>% 
+    # keep OLADE subtotals and totals (since Total can't be calculated directly from data)
+    mutate(type = ifelse(is.na(type), olade_type, type)) %>% 
+    # summarize by energy type
+    group_by(Country, Years, type) %>% 
+    summarize(value = sum(value, na.rm = TRUE), .groups = "drop") %>% 
+    mutate(value = value / 1e12) %>% # convert from joules to terajoules
+    rename(Type = type)
+}
+
+spec_5862 <- indicator_spec(
+  indicator_id = 5862,
+  data = data_export,
+  dim_config = dim_config_5862,
+  filter_data = filter_none,
+  transform_data = transform_5862,
+  calculate_regional = maintain_regional, # keep source LAC data from OLADE
+  define_source = define_source_olade,
+  new_indicator = TRUE
+)
+
 
 # ---- indicator 2487 — primary and secondary energy supply ----
 
