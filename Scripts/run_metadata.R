@@ -21,7 +21,7 @@ start_draft(4183, instructions = "Update the GDP base year from 2010 to 2018 dol
 start_draft(4185, ai_assist = FALSE)
 
 # New indicator (no published text yet): a closely related gold standard is required
-start_draft(5805, gold = 4185)
+start_draft(5862, gold = c(5672,2487))
 
 # Several indicators at once, e.g. a whole source, using a revised pilot as the gold standard
 ids <- meta %>% filter(source == "WRI", id != 3158) %>% pull(id)
@@ -34,7 +34,7 @@ start_draft(ids, gold = 3158)
 
 # Translates only the English fields you changed (the others keep their published Spanish) and rewrites
 # the same draft in Admin format. Use overwrite = TRUE to translate again after editing a finished draft.
-finish_draft(c(2022, 4183, 4185, 5805))
+finish_draft(c(5861,5862))
 
 # human intervention: copy each field into CEPALSTAT Admin, then run build_tables.R
 # (drafts whose text is now published are deleted automatically)
