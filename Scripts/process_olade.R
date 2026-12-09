@@ -356,7 +356,7 @@ filter_4174 <- function(data) {
 transform_4174 <- function(data) {
   # Obtain PIB data from CEPALSTAT
   # 2204 - Total Annual Gross Domestic Product (GDP) at constant prices in (2018) dolllars
-  pib <- call.data(id.indicator = 2204) %>% as_tibble()
+  pib <- call.data(id.indicator = gdp_indicator_id) %>% as_tibble()
   
   pib %<>%
     mutate(Years = as.numeric(Years)) %>%
@@ -365,7 +365,7 @@ transform_4174 <- function(data) {
   # Join PIB data and calculate energy intensity
   data %>%
     left_join(pib, by = c("Country", "Years")) %>%
-    filter(as.numeric(Years) >= 1990) %>% # this is the start of the pib series
+    filter(as.numeric(Years) >= gdp_start_year) %>% # this is the start of the pib series
     mutate(value = value / 1e12) %>% # convert from joules to terajoules
     rename(supply = value) %>%
     mutate(value = supply / pib) %>%
@@ -399,7 +399,7 @@ filter_4183 <- function(data) {
 transform_4183 <- function(data) {
   # Obtain PIB data from CEPALSTAT
   # 2204 - Total Annual Gross Domestic Product (GDP) at constant prices in (2018) dollars (millions)
-  pib <- call.data(id.indicator = 2204) %>% as_tibble()
+  pib <- call.data(id.indicator = gdp_indicator_id) %>% as_tibble()
   
   pib %<>%
     mutate(Years = as.numeric(Years)) %>%
@@ -408,7 +408,7 @@ transform_4183 <- function(data) {
   # Join GDP data and calculate energy intensity
   data %<>%
     left_join(pib, by = c("Country", "Years")) %>%
-    filter(as.numeric(Years) >= 1990) %>% # this is the start of the pib series
+    filter(as.numeric(Years) >= gdp_start_year) %>% # this is the start of the pib series
     mutate(value = value / 1e12) %>% # convert from joules to terajoules
     rename(supply = value) %>%
     mutate(value = supply / pib) %>%
@@ -456,7 +456,7 @@ filter_2023 <- function(data) {
 transform_2023 <- function(data) {
   # Obtain PIB data from CEPALSTAT
   # 2204 - Total Annual Gross Domestic Product (GDP) at constant prices in (2018) dolllars
-  pib <- call.data(id.indicator = 2204) %>% as_tibble()
+  pib <- call.data(id.indicator = gdp_indicator_id) %>% as_tibble()
   
   pib %<>%
     mutate(Years = as.numeric(Years)) %>%
@@ -465,7 +465,7 @@ transform_2023 <- function(data) {
   # Join PIB data and calculate energy intensity
   data %>%
     left_join(pib, by = c("Country", "Years")) %>%
-    filter(as.numeric(Years) >= 1990) %>% # this is the start of the pib series
+    filter(as.numeric(Years) >= gdp_start_year) %>% # this is the start of the pib series
     mutate(value = value / 1e12) %>% # convert from joules to terajoules
     rename(cons = value) %>%
     mutate(value = cons / pib) %>%
@@ -499,7 +499,7 @@ filter_4184 <- function(data) {
 transform_4184 <- function(data) {
   # Obtain PIB data from CEPALSTAT
   # 2204 - Total Annual Gross Domestic Product (GDP) at constant prices in (2018) dollars
-  pib <- call.data(id.indicator = 2204) %>% as_tibble()
+  pib <- call.data(id.indicator = gdp_indicator_id) %>% as_tibble()
   
   pib %<>%
     mutate(Years = as.numeric(Years)) %>%
@@ -508,7 +508,7 @@ transform_4184 <- function(data) {
   # Join PIB data and calculate energy intensity
   data %<>%
     left_join(pib, by = c("Country", "Years")) %>%
-    filter(as.numeric(Years) >= 1990) %>% # this is the start of the pib series
+    filter(as.numeric(Years) >= gdp_start_year) %>% # this is the start of the pib series
     mutate(value = value / 1e12) %>% # convert from joules to terajoules
     rename(cons = value) %>%
     mutate(value = cons / pib) %>%
@@ -548,7 +548,7 @@ dim_config_4243 <- tibble(
 
 filter_4243 <- function(data) {
   data %<>%
-    filter(Years >= 1990) %>%  # remove data prior to 1990 as that's when the econ series starts
+    filter(Years >= gdp_start_year) %>%  # remove data before the start of the GDP by activity series
     filter(Type != "Residential") # olade classifies sectors by consumption and so includes residential use; cepalstat calculates gdp by production and so doesn't include
 }
 
@@ -559,7 +559,7 @@ transform_4243 <- function(data) {
     summarize(cons = sum(value, na.rm = TRUE), .groups = "drop")
   
   # Obtain GDP by economic activity from CEPALSTAT (indicator 2216)
-  pib_sector <- call.data(id.indicator = 2216) %>% as_tibble()
+  pib_sector <- call.data(id.indicator = gdp_by_activity_indicator_id) %>% as_tibble()
   # 2216 - Annual Gross Domestic Product (GDP) by activity at constant prices in dollars (Millions of dollars, 2018$)
   
   pib_sector %<>% 

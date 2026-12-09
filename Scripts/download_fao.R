@@ -1,6 +1,6 @@
 # This script downloads the FAOSTAT bulk files used by process_fao.R and saves them to Data/Raw/fao/.
 # Run it when you want the latest FAO data; process_fao.R then reads the saved files without
-# downloading again. The list of files is fao_bulk_files in utils.R.
+# downloading again. The list of files is fao_bulk_files in config.R.
 #
 # Other FAO data used by process_fao.R doesn't need this script:
 #   - Fishery and aquaculture data come with the fishstat R package.

@@ -9,7 +9,7 @@ source(here("Scripts/process_indicator_fn.R"))
 
 # ---- load data ----
 
-## FAOSTAT bulk files (saved in Data/Raw/fao/ by download_fao.R; listed in fao_bulk_files in utils.R)
+## FAOSTAT bulk files (saved in Data/Raw/fao/ by download_fao.R; listed in fao_bulk_files in config.R)
 fao_folder <- here("Data/Raw/fao")
 check_raw_file(file.path(fao_folder, fao_bulk_files), source = "FAOSTAT",
                how = "Run Scripts/download_fao.R to download them.")
@@ -1013,7 +1013,7 @@ filter_4186 <- function(data) {
 
 transform_4186 <- function(data) {
   # get annual GDP by economic activity from CEPALSTAT, in millions of constant 2018 dollars
-  gdp <- CepalStatR::call.data(2216) %>% as_tibble()
+  gdp <- CepalStatR::call.data(gdp_by_activity_indicator_id) %>% as_tibble()
   
   gdp %<>% 
     rename(Sector = Rubro__Sector_Cuentas_nacionales_anuales) %>% 

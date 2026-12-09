@@ -1,8 +1,9 @@
 # ---- Settings updated by hand ----
 #
-# Values that go out of date on a schedule (a new data release, a new statistical yearbook, a new
-# AI model version) are kept here, so they are updated in one place. This file is loaded by utils.R,
-# so every script that sources utils.R can use these settings.
+# Settings and assumptions that a person may need to review or change (a new data release, a new
+# statistical yearbook, a new AI model version, a source's conversion factors) are kept here, so they
+# are updated in one place. This file is loaded by utils.R, so every script that sources utils.R can
+# use these settings. Fixed reference values are in the "Global variables" section of utils.R.
 #
 # Review these when a new yearbook or AI model version comes out, or when a source updates the
 # assumptions recorded here (e.g. OLADE conversion factors).
@@ -14,6 +15,38 @@
 yearbook_file  <- "AE2026-Indice-WEB-PDF.xlsx"   # statistical yearbook index; replace each year
 yearbook_sheet <- "AE2026-HTML&PDF_ID"           # sheet with the CEPALSTAT indicator IDs
 profile_file   <- "profile_data.xlsx"            # indicators in the country profiles
+
+
+## Data years ----
+
+# Last full calendar year (current year minus 1). Used as the cutoff for sources whose current-year
+# data is incomplete, such as EM-DAT disasters. Replace with a fixed year (e.g. 2024L) if the previous
+# year's data is also still incomplete.
+last_complete_year <- as.integer(format(Sys.Date(), "%Y")) - 1L
+
+
+## CEPALSTAT GDP series ----
+# GDP indicators used as denominators (e.g. energy intensity, enterprises per unit of GDP), in millions
+# of constant 2018 dollars. If CEPALSTAT changes the base year, also update the units in the metadata
+# of the indicators that use them (see the external_ind column of Data/indicator_metadata.xlsx).
+
+gdp_indicator_id             <- 2204  # Total annual GDP at constant prices in dollars
+gdp_by_activity_indicator_id <- 2216  # Annual GDP by economic activity at constant prices in dollars
+gdp_start_year               <- 1990  # first year of both GDP series
+
+
+## FAOSTAT bulk files ----
+# Downloaded to Data/Raw/fao/ by download_fao.R and read by process_fao.R. Each name is the object the
+# data is loaded into in process_fao.R. Add a file here to download and read a new FAOSTAT dataset.
+
+fao_bulk_files <- c(
+  use   = "Inputs_LandUse_E_All_Data_(Normalized).zip",                 # land use (RL)
+  clim  = "Environment_Temperature_change_E_All_Data_(Normalized).zip", # temperature change (ET)
+  cover = "Environment_LandCover_E_All_Data_(Normalized).zip",          # land cover (LC)
+  crop  = "Production_Crops_Livestock_E_All_Data_(Normalized).zip",     # crops and livestock products (QCL)
+  fert  = "Inputs_FertilizersNutrient_E_All_Data_(Normalized).zip",     # fertilizers by nutrient (RFN)
+  pest  = "Inputs_Pesticides_Use_E_All_Data_(Normalized).zip"           # pesticide use (RP)
+)
 
 
 ## Metadata sheet defaults ----

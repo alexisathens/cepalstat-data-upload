@@ -146,7 +146,7 @@ filter_2029 <- function(data) {
 
 transform_2029 <- function(data) {
   # get data for: Total Annual Gross Domestic Product (GDP) at constant prices in dolllars
-  gdp <- tibble(call.data(2204)) %>%
+  gdp <- tibble(call.data(gdp_indicator_id)) %>%
     select(Country, Years, gdp = Value) %>%
     mutate(Years = as.character(Years))
   

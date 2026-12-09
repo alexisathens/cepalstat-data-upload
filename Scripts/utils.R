@@ -18,7 +18,8 @@ library(FAOSTAT)
 library(fishstat)
 library(usethis)
 
-# Settings updated by hand (max years by source, yearbook file, AI model)
+# Settings and assumptions updated by hand (data years, GDP series, file lists, metadata defaults,
+# AI model, conversion factors)
 source(here("Scripts/config.R"))
 
 # ---- Global variables ----
@@ -31,20 +32,6 @@ iso %<>%
 
 meta <- read_xlsx(here("Data/indicator_metadata.xlsx"))
 
-# Last full calendar year (current year minus 1). Used as the cutoff for sources whose current-year
-# data is incomplete, such as EM-DAT disasters.
-last_complete_year <- as.integer(format(Sys.Date(), "%Y")) - 1L
-
-# FAOSTAT bulk files: downloaded to Data/Raw/fao/ by download_fao.R and read by process_fao.R.
-# Each name is the object the data is loaded into in process_fao.R.
-fao_bulk_files <- c(
-  use   = "Inputs_LandUse_E_All_Data_(Normalized).zip",                 # land use (RL)
-  clim  = "Environment_Temperature_change_E_All_Data_(Normalized).zip", # temperature change (ET)
-  cover = "Environment_LandCover_E_All_Data_(Normalized).zip",          # land cover (LC)
-  crop  = "Production_Crops_Livestock_E_All_Data_(Normalized).zip",     # crops and livestock products (QCL)
-  fert  = "Inputs_FertilizersNutrient_E_All_Data_(Normalized).zip",     # fertilizers by nutrient (RFN)
-  pest  = "Inputs_Pesticides_Use_E_All_Data_(Normalized).zip"           # pesticide use (RP)
-)
 
 
 # ---- Small helpers ----

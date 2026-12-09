@@ -213,7 +213,8 @@ meta_new <- env %>%
 
 # external_ind: other CEPALSTAT indicators each indicator uses (e.g. GDP as a denominator). Found by scanning the
 # process_*.R scripts: each indicator's section starts with a header like "## ---- indicator 4186 - ..."
-# and ends at the next "# ----" header, and any call.data(<id>) inside it is recorded.
+# and ends at the next "# ----" header, and any call.data(<id>) inside it is recorded. The id can be a
+# number or a setting from config.R (e.g. call.data(gdp_indicator_id)), which is replaced by its value.
 # Commented-out lines and an indicator's use of its own id are ignored.
 scan_indicator_uses <- function(script) {
   lines <- readLines(script, warn = FALSE)
@@ -224,10 +225,16 @@ scan_indicator_uses <- function(script) {
     filter(!is.na(id)) %>%                               # keep indicator sections only
     mutate(uses = map2(start, end, function(from, to) {
       code <- lines[from:to] %>% discard(~ str_detect(.x, "^\\s*#"))
-      str_match_all(code, "call\\.data\\(\\s*(?:id\\.indicator\\s*=\\s*)?([0-9]+)") %>%
+      ids <- str_match_all(code, "call\\.data\\(\\s*(?:id\\.indicator\\s*=\\s*)?([0-9]+|[A-Za-z_][A-Za-z0-9_.]*)") %>%
         map(~ .x[, 2]) %>%
-        unlist() %>%
-        as.integer()
+        unlist()
+      # a setting name (e.g. gdp_indicator_id) is replaced by its value from config.R; any other name is skipped
+      map_int(ids, function(x) {
+        if (str_detect(x, "^[0-9]+$")) return(as.integer(x))
+        value <- get0(x, envir = globalenv(), inherits = FALSE)
+        if (is.numeric(value) && length(value) == 1) as.integer(value) else NA_integer_
+      }) %>%
+        discard(is.na)
     })) %>%
     select(id, uses)
 }
