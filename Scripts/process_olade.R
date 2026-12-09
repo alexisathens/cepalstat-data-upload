@@ -7,23 +7,26 @@ library(here)
 source(here("Scripts/utils.R"))
 source(here("Scripts/process_indicator_fn.R"))
 
-# read energy type dimension mappings
 input_path <- ensure_dir(here("Data/Raw/olade"))
 
-# stop with instructions if the mapping file or cleaned OLADE files are missing
-check_raw_file(paste0(input_path, "/Mappings/energy_dimensions_crosswalk.xlsx"), source = "OLADE (dimension mappings)",
-               how = "This mapping file is not stored in git. Ask the project maintainer for a copy of the Data/Raw/olade/Mappings folder.")
+# stop with instructions if the cleaned OLADE files are missing
 check_raw_file(
-  paste0(input_path, "/", c("energy_production_clean.csv", "energy_supply_clean.csv", "energy_consumption_clean.csv",
-                            "energy_consumption_sector_clean.csv", "electricity_losses_clean.csv", "electricity_infra_clean.csv",
+  paste0(input_path, "/", c("energy_production_clean.csv", "energy_import_clean.csv", "energy_export_clean.csv",
+                            "energy_supply_clean.csv", "energy_consumption_clean.csv", "energy_consumption_sector_clean.csv",
+                            "electricity_losses_clean.csv", "electricity_generation_clean.csv", "electricity_infra_clean.csv",
                             "reserves_clean.csv")),
   source = "OLADE",
   how = "Download the raw OLADE files following Scripts/instructions_olade.qmd, then run Scripts/format_olade.R to create these cleaned files."
 )
-energy_types <- read_excel(paste0(input_path, "/Mappings/energy_dimensions_crosswalk.xlsx"))
+# ---- read dimension crosswalks ----
+# Maintained by hand in Data/Tables/energy_type_dim_crosswalk.xlsx (not rebuilt by build_tables.R)
+crosswalk_path <- here("Data/Tables/energy_type_dim_crosswalk.xlsx")
 
-# get mappings from olade energy sectors to cepalstat energy sectors
-energy_econ_sectors <- read_excel(paste0(input_path, "/Mappings/energy_dimensions_crosswalk.xlsx"), sheet = "dimensions_crosswalk_78134")
+# OLADE energy products -> CEPALSTAT labels for dimensions 44966 (primary/secondary) and 44959 (renewability)
+energy_product_labels <- read_excel(crosswalk_path, sheet = "energy_product_labels")
+
+# OLADE consumption sectors and CEPALSTAT economic activities (indicator 2216) -> CEPALSTAT labels for dimension 78134
+energy_sector_labels <- read_excel(crosswalk_path, sheet = "energy_sector_labels")
 
 
 # ---- read downloaded files ----
@@ -56,16 +59,16 @@ dim_config_5672 <- tibble(
 transform_5672 <- function(data) {
   data %>% 
     # merge CEPALSTAT energy labels
-    rename(olade_type = Type) %>% 
-    left_join(energy_types %>% select(type, olade_type) %>% fill(type, .direction = "down"),
-              by = c("olade_type")) %>% 
+    rename(olade_label = Type) %>% 
+    left_join(energy_product_labels %>% select(olade_label, dim_label_en),
+              by = "olade_label") %>% 
     # keep OLADE subtotals and totals (since Total can't be calculated directly from data)
-    mutate(type = ifelse(is.na(type), olade_type, type)) %>% 
-    # summarize by energy type
-    group_by(Country, Years, type) %>% 
+    mutate(dim_label_en = ifelse(is.na(dim_label_en), olade_label, dim_label_en)) %>% 
+    # summarize by energy type (e.g. gasoline with and without ethanol are both "Gasoline/alcohol")
+    group_by(Country, Years, dim_label_en) %>% 
     summarize(value = sum(value, na.rm = TRUE), .groups = "drop") %>% 
     mutate(value = value / 1e12) %>% # convert from joules to terajoules
-    rename(Type = type)
+    rename(Type = dim_label_en)
 }
 
 spec_5672 <- indicator_spec(
@@ -89,16 +92,16 @@ dim_config_5861 <- tibble(
 transform_5861 <- function(data) {
   data %>% 
     # merge CEPALSTAT energy labels
-    rename(olade_type = Type) %>% 
-    left_join(energy_types %>% select(type, olade_type) %>% fill(type, .direction = "down"),
-              by = c("olade_type")) %>% 
+    rename(olade_label = Type) %>% 
+    left_join(energy_product_labels %>% select(olade_label, dim_label_en),
+              by = "olade_label") %>% 
     # keep OLADE subtotals and totals (since Total can't be calculated directly from data)
-    mutate(type = ifelse(is.na(type), olade_type, type)) %>% 
-    # summarize by energy type
-    group_by(Country, Years, type) %>% 
+    mutate(dim_label_en = ifelse(is.na(dim_label_en), olade_label, dim_label_en)) %>% 
+    # summarize by energy type (e.g. gasoline with and without ethanol are both "Gasoline/alcohol")
+    group_by(Country, Years, dim_label_en) %>% 
     summarize(value = sum(value, na.rm = TRUE), .groups = "drop") %>% 
     mutate(value = value / 1e12) %>% # convert from joules to terajoules
-    rename(Type = type)
+    rename(Type = dim_label_en)
 }
 
 spec_5861 <- indicator_spec(
@@ -123,16 +126,16 @@ dim_config_5862 <- tibble(
 transform_5862 <- function(data) {
   data %>% 
     # merge CEPALSTAT energy labels
-    rename(olade_type = Type) %>% 
-    left_join(energy_types %>% select(type, olade_type) %>% fill(type, .direction = "down"),
-              by = c("olade_type")) %>% 
+    rename(olade_label = Type) %>% 
+    left_join(energy_product_labels %>% select(olade_label, dim_label_en),
+              by = "olade_label") %>% 
     # keep OLADE subtotals and totals (since Total can't be calculated directly from data)
-    mutate(type = ifelse(is.na(type), olade_type, type)) %>% 
-    # summarize by energy type
-    group_by(Country, Years, type) %>% 
+    mutate(dim_label_en = ifelse(is.na(dim_label_en), olade_label, dim_label_en)) %>% 
+    # summarize by energy type (e.g. gasoline with and without ethanol are both "Gasoline/alcohol")
+    group_by(Country, Years, dim_label_en) %>% 
     summarize(value = sum(value, na.rm = TRUE), .groups = "drop") %>% 
     mutate(value = value / 1e12) %>% # convert from joules to terajoules
-    rename(Type = type)
+    rename(Type = dim_label_en)
 }
 
 spec_5862 <- indicator_spec(
@@ -158,16 +161,16 @@ dim_config_2487 <- tibble(
 transform_2487 <- function(data) {
   data %>% 
     # merge CEPALSTAT energy labels
-    rename(olade_type = Type) %>% 
-    left_join(energy_types %>% select(type, olade_type) %>% fill(type, .direction = "down"),
-              by = c("olade_type")) %>% 
+    rename(olade_label = Type) %>% 
+    left_join(energy_product_labels %>% select(olade_label, dim_label_en),
+              by = "olade_label") %>% 
     # keep OLADE subtotals and totals (since Total can't be calculated directly from data)
-    mutate(type = ifelse(is.na(type), olade_type, type)) %>% 
-    # summarize by energy type
-    group_by(Country, Years, type) %>% 
+    mutate(dim_label_en = ifelse(is.na(dim_label_en), olade_label, dim_label_en)) %>% 
+    # summarize by energy type (e.g. gasoline with and without ethanol are both "Gasoline/alcohol")
+    group_by(Country, Years, dim_label_en) %>% 
     summarize(value = sum(value, na.rm = TRUE), .groups = "drop") %>% 
     mutate(value = value / 1e12) %>% # convert from joules to terajoules
-    rename(Type = type)
+    rename(Type = dim_label_en)
 }
 
 footnotes_2487 <- list(
@@ -196,16 +199,16 @@ dim_config_5730 <- tibble(
 transform_5730 <- function(data) {
   data %>% 
     # merge CEPALSTAT energy labels
-    rename(olade_type = Type) %>% 
-    left_join(energy_types %>% select(type, olade_type) %>% fill(type, .direction = "down"),
-              by = c("olade_type")) %>% 
+    rename(olade_label = Type) %>% 
+    left_join(energy_product_labels %>% select(olade_label, dim_label_en),
+              by = "olade_label") %>% 
     # keep OLADE subtotals and totals (since Total can't be calculated directly from data)
-    mutate(type = ifelse(is.na(type), olade_type, type)) %>% 
-    # summarize by energy type
-    group_by(Country, Years, type) %>% 
+    mutate(dim_label_en = ifelse(is.na(dim_label_en), olade_label, dim_label_en)) %>% 
+    # summarize by energy type (e.g. gasoline with and without ethanol are both "Gasoline/alcohol")
+    group_by(Country, Years, dim_label_en) %>% 
     summarize(value = sum(value, na.rm = TRUE), .groups = "drop") %>% 
     mutate(value = value / 1e12) %>% # convert from joules to terajoules
-    rename(Type = type)
+    rename(Type = dim_label_en)
 }
 
 spec_5730 <- indicator_spec(
@@ -228,30 +231,30 @@ dim_config_2486 <- tibble(
 transform_2486 <- function(data) {
   data %<>% 
     # merge CEPALSTAT energy labels
-    rename(olade_type = Type) %>% 
-    left_join(energy_types %>% fill(type, .direction = "down"),
-              by = c("olade_type")) %>% 
+    rename(olade_label = Type) %>% 
+    left_join(energy_product_labels %>% select(olade_label, dim_label_en, order, renewable, clean),
+              by = "olade_label") %>% 
     # create clean/renewable groupings
     filter(order == "Primary") %>% 
     mutate(cat = ifelse(is.na(renewable), "Non-renewable energy",
                         ifelse(is.na(clean), "Renewable energy not clean", "Clean renewable energy"))) %>%
     # summarize to country-year-type level
-    group_by(Country, Years, type, cat) %>% 
+    group_by(Country, Years, dim_label_en, cat) %>% 
     summarize(value = sum(value, na.rm = TRUE), .groups = "drop")
   
   # create category sub-totals
   subtotals <- data %>% 
     group_by(Country, Years, cat) %>% 
     summarize(value = sum(value, na.rm = TRUE), .groups = "drop") %>% 
-    rename(type = cat)
+    rename(dim_label_en = cat)
   
   # join together and format
   data %>% 
     select(-cat) %>% 
     bind_rows(subtotals) %>% 
     mutate(value = value / 1e12) %>% # convert from joules to terajoules
-    mutate(type = ifelse(type == "Other primary", "Other clean", type)) %>% # adjust one label for this dimension
-    rename(Type = type) %>% 
+    mutate(dim_label_en = ifelse(dim_label_en == "Other primary", "Other clean", dim_label_en)) %>% # adjust one label for this dimension
+    rename(Type = dim_label_en) %>% 
     filter(!is.na(value))
 }
 
@@ -275,13 +278,13 @@ dim_config_3154 <- tibble(
 transform_3154 <- function(data) {
   data %>% 
     # merge CEPALSTAT energy labels
-    rename(olade_type = Type) %>% 
-    left_join(energy_types %>% select(type, olade_type, renewable) %>% fill(type, .direction = "down"),
-              by = c("olade_type")) %>% 
+    rename(olade_label = Type) %>% 
+    left_join(energy_product_labels %>% select(olade_label, dim_label_en, renewable),
+              by = "olade_label") %>% 
     # keep OLADE subtotals and totals (since Total can't be calculated directly from data)
-    mutate(type = ifelse(is.na(type), olade_type, type)) %>% 
+    mutate(dim_label_en = ifelse(is.na(dim_label_en), olade_label, dim_label_en)) %>% 
     # filter on renewables or total primaries
-    filter(type == "Total primaries" | renewable == "Y") %>% 
+    filter(dim_label_en == "Total primaries" | renewable == "Y") %>% 
     mutate(renewable = ifelse(!is.na(renewable), "Renewable", "Total")) %>%
     # calculate renewable share of total primary energy
     group_by(Country, Years, renewable) %>%
@@ -312,18 +315,18 @@ dim_config_4236 <- tibble(
 transform_4236 <- function(data) {
   data %>% 
     # merge CEPALSTAT energy labels
-    rename(olade_type = Type) %>% 
-    left_join(energy_types %>% fill(type, .direction = "down"),
-              by = c("olade_type")) %>% 
+    rename(olade_label = Type) %>% 
+    left_join(energy_product_labels %>% select(olade_label, dim_label_en, renewable),
+              by = "olade_label") %>% 
     filter(renewable == "Y") %>% 
     # Calculate share of renewable primary energy, broken out by type
     group_by(Country, Years) %>%
     mutate(total = sum(value, na.rm = TRUE)) %>%
     ungroup() %>% 
     mutate(share = round(value / total * 100, 1)) %>%
-    mutate(type = ifelse(type == "Other primary", "Other clean", type)) %>% # adjust one label for this dimension
-    select(Country, Years, type, share) %>%
-    rename(Type = type, value = share) %>%
+    mutate(dim_label_en = ifelse(dim_label_en == "Other primary", "Other clean", dim_label_en)) %>% # adjust one label for this dimension
+    select(Country, Years, dim_label_en, share) %>%
+    rename(Type = dim_label_en, value = share) %>%
     filter(!is.na(value))
 }
 
@@ -551,7 +554,7 @@ filter_4243 <- function(data) {
 
 transform_4243 <- function(data) {
   data %<>% 
-    left_join(energy_econ_sectors %>% distinct(olade_label, dim_label), by = c("Type" = "olade_label")) %>% 
+    left_join(energy_sector_labels %>% distinct(olade_label, dim_label), by = c("Type" = "olade_label")) %>% 
     group_by(Country, Years, dim_label) %>% 
     summarize(cons = sum(value, na.rm = TRUE), .groups = "drop")
   
@@ -561,7 +564,7 @@ transform_4243 <- function(data) {
   
   pib_sector %<>% 
     distinct(Country, Years, Type = Rubro__Sector_Cuentas_nacionales_anuales, Value) %>% # there are currently exact duplicates in cepalstat, take distinct values until this is fixed (issue confirmed by Patricia)
-    left_join(energy_econ_sectors %>% distinct(econ_label, dim_label), by = c("Type" = "econ_label")) %>% 
+    left_join(energy_sector_labels %>% distinct(econ_label, dim_label), by = c("Type" = "econ_label")) %>% 
     group_by(Country, Years, dim_label) %>% 
     summarize(pib = sum(Value, na.rm = TRUE), .groups = "drop") %>% 
     filter(!is.na(dim_label)) %>%   # remove extra econ categories
@@ -748,15 +751,17 @@ filter_5860 <- function(data) {
     # Energéticas, section 4.1.1), whose series is discontinuous (1984-2019). Note: in OLADE's energy
     # balance series (e.g. indicator 5672), "Oil" does include NGL. Mention this in the indicator metadata.
     filter(Source %in% c("Oil", "Natural gas", "Coal")) %>%
-    # Map OLADE sources to CEPALSTAT energy products (dimension 44966)
-    mutate(Type = case_when(
-      Source == "Oil" ~ "Petroleum",
-      Source == "Natural gas" ~ "Natural gas",
-      Source == "Coal" ~ "Coal"
-    ))
+    # Map OLADE sources to CEPALSTAT energy products (dimension 44966) with the crosswalk:
+    # Oil -> Petroleum, Natural gas -> Natural gas, Coal -> Coal
+    left_join(energy_product_labels %>% select(olade_label, Type = dim_label_en),
+              by = c("Source" = "olade_label"))
 }
 
 transform_5860 <- function(data) {
+  # Stop if a source didn't match a label in the crosswalk (Data/Tables/energy_type_dim_crosswalk.xlsx)
+  assert_that(!anyNA(data$Type),
+              msg = "A reserves source has no CEPALSTAT label in energy_product_labels. Check the crosswalk.")
+
   # Stop if OLADE changes the units it reports, since the conversion below depends on them
   expected_units <- c("Petroleum" = "10^6 bbl", "Natural gas" = "10^9 m3", "Coal" = "10^6 t")
   unexpected_units <- data %>% filter(Unit != expected_units[Type]) %>% distinct(Type, Unit)
