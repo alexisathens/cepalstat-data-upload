@@ -18,7 +18,7 @@ check_raw_file(
   source = "OLADE",
   how = "Download the raw OLADE files following Scripts/instructions_olade.qmd, then run Scripts/format_olade.R to create these cleaned files."
 )
-# ---- read dimension crosswalks ----
+# ---- read energy tables ----
 # Maintained by hand in Data/Tables/energy_type_dim_crosswalk.xlsx (not rebuilt by build_tables.R)
 crosswalk_path <- here("Data/Tables/energy_type_dim_crosswalk.xlsx")
 
@@ -27,6 +27,29 @@ energy_product_labels <- read_excel(crosswalk_path, sheet = "energy_product_labe
 
 # OLADE consumption sectors and CEPALSTAT economic activities (indicator 2216) -> CEPALSTAT labels for dimension 78134
 energy_sector_labels <- read_excel(crosswalk_path, sheet = "energy_sector_labels")
+
+# Built from OLACDE's Manual de Estadísticas Energéticas 2017 tables
+conversions_path <- here("Data/Tables/energy_conversion_factors.xlsx")
+
+# Factors to convert from physical units (bbl, m3, tons) to calorific values (kboe)
+physical_factors <- read_excel(conversions_path, sheet = "table_38_calorific_factors")
+
+physical_factors %<>% 
+  select(Country, Petroleum, `Natural gas`, Coal) %>% 
+  filter(!str_detect(Country, "Unit")) %>% 
+  pivot_longer(cols = !Country, names_to = "Type", values_to = "factor")
+
+data_reserves %>% distinct(Country) %>% anti_join(physical_factors %>% distinct(Country), by = "Country") # verify only LAC is missing
+
+# Factors to convert from one calorific value (boe) to another (TJ)
+unit_factors <- read_excel(conversions_path, sheet = "table_37_unit_conversion")
+unit_factors %<>% rename(From = `From (1 unit)`)
+
+boe_to_tj <- unit_factors %>% filter(From == "boe") %>% pull(TJ) # pull out conversion of interest
+boe_to_tj # note that there's only 3 decimals of precision with this unit, which at a large scale can lose a lot of information
+
+boe_per_tj <- unit_factors %>% filter(From == "TJ") %>% pull(boe) # same conversion but with better precision
+boe_per_tj # prefer dividing by this unit to reach TJ
 
 
 # ---- read downloaded files ----
@@ -62,6 +85,88 @@ footnote_total_production <- list("62151" = rows_where("Type", "Total")) # Total
 footnote_total_supply <- list("62153" = rows_where("Type", "Total")) # Total corresponds to primary energy production plus imports, exports, stock changes, unused energy, bunkers and transfers of both primary and secondary energy. Secondary energy production is not included, to avoid double-counting energy produced domestically from primary sources.
 footnote_total_other <- list("62152" = rows_where("Type", "Total")) # Total corresponds to the sum of primary and secondary energy.
 # Note other applies to imports, exports, and consumption indicators.
+
+
+# ---- indicator 5860 — proven reserves ----
+
+dim_config_5860 <- tibble(
+  data_col = c("Country", "Years", "Type"),
+  dim_id = c("208", "29117", "44966"),
+  pub_col = c("208_name", "29117_name", "44966_name")
+)
+
+filter_5860 <- function(data) {
+  data %<>% 
+    filter(Category == "Proven") %>% 
+    select(-Category, -Location, -Subtype) %>% 
+    rename(Type = Source) %>% 
+    filter(Type != "Natural gas liquids") # drop natural gas liquids since this is a category we don't track in CEPALSTAT
+}
+
+transform_5860 <- function(data) {
+  res <- data %>% 
+    # merge CEPALSTAT energy labels
+    rename(olade_label = Type) %>% 
+    left_join(energy_product_labels %>% select(olade_label, dim_label_en),
+              by = "olade_label") %>% 
+    # keep OLADE subtotals and totals (since Total can't be calculated directly from data)
+    mutate(Type = ifelse(is.na(dim_label_en), olade_label, dim_label_en)) %>% 
+    select(Country, Years, Type, Unit, value)
+  
+  # get units onto base scale (matching physical conversions- t/bbl/10^3 m3)
+  res %<>% 
+    mutate(base_unit = case_when(
+      Unit == "10^6 t" ~ "t",
+      Unit == "10^9 m3" ~ "10^3 m3",
+      Unit == "10^6 bbl" ~ "bbl",
+      TRUE ~ ""
+    )) %>% 
+    mutate(base_value = value * 10^6)
+  
+  # convert all physical units to common boe
+  res %<>% 
+    left_join(physical_factors, by = c("Country", "Type")) %>%
+    # LAC is missing conversion factor - rebuild as sum of countries using their specific conversions
+    filter(!Country %in% c("Latin America and the Caribbean")) %>%
+    # use factor to convert physical units (tonnes, barrels, 10^3 m3) to boe
+    mutate(boe = base_value * as.numeric(factor))
+  
+  # convert boe to XJ
+  res %<>% 
+    # mutate(Tj = boe * boe_to_tj) %>% # 
+    mutate(TJ = boe / boe_per_tj) %>%  # prefer this calculation because of better precision with the TJ conversion
+    mutate(value = TJ / 1e6) # convert from terajoules to exajoules
+  
+  # clean up
+  res %<>% 
+    group_by(Country, Years, Type) %>% 
+    summarize(value = sum(value, na.rm = TRUE), .groups = "drop")
+  
+  # create total row
+  total_res <- res %>% 
+    group_by(Country, Years) %>% 
+    summarize(value = sum(value, na.rm = TRUE), .groups = "drop") %>% 
+    mutate(Type = "Total") %>% 
+    relocate(value, .after = Type)
+  
+  # combine total row
+  res %>% 
+    bind_rows(total_res)
+}
+
+footnote_5860 <- list("62155" = rows_where("Type", "Total"))
+#62155 - Total corresponds to the sum of proven reserves of petroleum, natural gas and coal.
+
+spec_5860 <- indicator_spec(
+  indicator_id = 5860,
+  data = data_reserves,
+  dim_config = dim_config_5860,
+  filter_data = filter_5860,
+  transform_data = transform_5860,
+  calculate_regional = calculate_regional_sum, # LAC had no specific physical conversion factor, so sum country converted totals to reach LAC TJ total
+  define_source = define_source_olade_w_cepal_calcs,
+  footnotes = footnote_5860
+)
 
 # ---- indicator 5672 — energy production ----
 
